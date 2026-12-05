@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08080a" />
+  <title>SUGAR Shade Studio — Virtual Try-On</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Protocol warning if opened directly via file:// -->
+  <div id="protocolWarning" class="protocol-toast hidden">
+    Run via <code>python -m http.server 8000</code> (or HTTPS) so your camera and catalog load.
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- VIEW 1: FULL-BLEED WHITE-LIGHT CAMERA                               -->
+  <!-- =================================================================== -->
+  <section id="scannerView" class="scanner-shell">
+    <div id="ringLightFrame" class="camera-frame ring-light-on">
+      <div class="camera-stage">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+
+        <!-- Minimalist Face Oval Guide -->
+        <div class="oval-layer" aria-hidden="true">
+          <svg viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <mask id="faceOvalCut">
+                <rect width="360" height="640" fill="white" />
+                <ellipse cx="180" cy="285" rx="112" ry="152" fill="black" />
+              </mask>
+            </defs>
+            <rect width="360" height="640" fill="rgba(8,8,10,0.48)" mask="url(#faceOvalCut)" />
+            <ellipse
+              id="ovalStroke"
+              cx="180"
+              cy="285"
+              rx="112"
+              ry="152"
+              fill="none"
+              stroke="rgba(255,255,255,0.65)"
+              stroke-width="2.2"
+              stroke-dasharray="6 6"
+            />
+          </svg>
+        </div>
+
+        <!-- Top Floating Glass Bar -->
+        <header class="cam-topbar">
+          <div class="brand-lockup">
+            <span class="brand-serif">SUGAR</span>
+            <span class="brand-tag">SHADE STUDIO</span>
+          </div>
+
+          <div class="cam-top-actions">
+            <span id="readyPill" class="glass-pill status-pill">Loading AI...</span>
+            <button id="openSettingsBtn" class="icon-pill" aria-label="Lighting settings" title="Lighting & Calibration">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Clean Welcome State (Before Camera Opens) -->
+        <div id="cameraPlaceholder" class="welcome-overlay">
+          <div class="welcome-content">
+            <div class="welcome-eyebrow">TRUE-LIGHT SKIN MATCH</div>
+            <h1 class="welcome-title">Find your exact SUGAR shade.</h1>
+            <p class="welcome-copy">
+              Click a selfie under white light to scan your true skin tone and try individual products realistically.
+            </p>
+            <div class="welcome-actions">
+              <button id="startCameraBtn" class="btn-luxe btn-luxe-primary">Open Camera</button>
+              <label class="btn-luxe btn-luxe-glass">
+                Upload Selfie
+                <input type="file" id="uploadInputWelcome" accept="image/*" hidden />
+              </label>
+            </div>
+            <p class="privacy-note">100% on-device · Your photo is never uploaded</p>
+          </div>
+        </div>
+
+        <!-- Bottom Live Feedback & Native Camera Dock -->
+        <div id="cameraHud" class="cam-bottom-hud hidden">
+          <div id="liveStatusWrap" class="live-status-wrap">
+            <div id="livePrompt" class="live-prompt-pill">Align your face inside the oval</div>
+            <div class="micro-checks">
+              <span id="dotFace" class="micro-dot"><i></i>Face</span>
+              <span id="dotWhite" class="micro-dot"><i></i>White Light</span>
+              <span id="dotEven" class="micro-dot"><i></i>Even</span>
+              <span id="dotExposure" class="micro-dot"><i></i>Clear</span>
+            </div>
+          </div>
+
+          <div class="shutter-dock">
+            <label class="dock-side-btn" title="Upload Selfie">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+              <input type="file" id="uploadInput" accept="image/*" hidden />
+            </label>
+
+            <button id="captureBtn" class="shutter-btn" disabled aria-label="Capture selfie">
+              <span class="shutter-inner"></span>
+            </button>
+
+            <button id="flipCameraBtn" class="dock-side-btn" title="Switch camera" aria-label="Flip camera">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 4v6h-6" /><path d="M1 20v-6h6" />
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Floating Settings Sheet (White-Light Gate Controls) -->
+  <div id="settingsSheet" class="sheet-backdrop hidden">
+    <div class="sheet-card">
+      <div class="sheet-header">
+        <strong>Lighting &amp; Calibration</strong>
+        <button id="closeSettingsBtn" class="icon-close" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="sheet-diagnostics">
+        <div class="diag-row"><span>Face &amp; Pose</span><strong id="diagFace">Waiting...</strong></div>
+        <div class="diag-row"><span>White Light (4200–6900K)</span><strong id="diagWhite">Waiting...</strong></div>
+        <div class="diag-row"><span>Evenness</span><strong id="diagEven">Waiting...</strong></div>
+        <div class="diag-row"><span>Exposure</span><strong id="diagExposure">Waiting...</strong></div>
+      </div>
+
+      <div class="sheet-toggles">
+        <label class="switch-row">
+          <span>
+            <strong>Screen Ring-Light</strong>
+            <small>Pure white screen glow for neutral lighting</small>
+          </span>
+          <input type="checkbox" id="ringLightToggle" checked />
+        </label>
+
+        <label class="switch-row">
+          <span>
+            <strong>White-Paper Calibration</strong>
+            <small>Hold plain white paper next to cheek while clicking</small>
+          </span>
+          <input type="checkbox" id="whitePaperToggle" />
+        </label>
+
+        <label class="switch-row">
+          <span>
+            <strong>Allow Any Light</strong>
+            <small>Unlock capture even in warm indoor light</small>
+          </span>
+          <input type="checkbox" id="demoOverrideToggle" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- VIEW 2: NATIVE SPLIT-SCREEN TRY-ON STUDIO                           -->
+  <!-- =================================================================== -->
+  <section id="studioView" class="studio-shell hidden">
+    <!-- TOP / LEFT: Interactive Zoomable & Pannable Portrait Stage -->
+    <div class="face-stage" id="tryonStage">
+      <canvas id="tryonCanvas"></canvas>
+
+      <!-- Clean Hairline Split Divider (NO center knob or arrows!) -->
+      <div id="splitHandle" class="split-handle" style="left: 50%;" aria-label="Drag to compare before and after">
+        <div class="split-line"></div>
+      </div>
+
+      <span id="labelBefore" class="stage-tag stage-tag-left hidden">BARE</span>
+      <span id="labelAfter" class="stage-tag stage-tag-right hidden">SUGAR</span>
+
+      <!-- Floating Top Overlay Bar (Crystal-clear labeled controls) -->
+      <div class="stage-topbar">
+        <button id="retakeBtn" class="icon-pill" title="New Selfie" aria-label="New Selfie">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+
+        <button id="skinPillBtn" class="skin-pill" title="Tap for skin tone report">
+          <span id="scannedSwatch" class="skin-orb"></span>
+          <span id="skinShortLabel" class="skin-pill-text">Medium · Warm</span>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+
+        <div class="stage-top-right">
+          <button id="toggleSplitBtn" class="text-pill" title="Drag vertical line to compare">Split</button>
+          <button id="toggleBareBtn" class="text-pill" title="Toggle bare face without makeup">Bare</button>
+          <button id="downloadLookBtn" class="icon-pill" title="Save photo" aria-label="Download photo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Subtle Zoom Control Pill (Pinch / Double-tap / Tap to Zoom) -->
+      <button id="zoomPillBtn" class="zoom-pill" title="Tap to zoom in/out (or pinch / double-tap face)">
+        <svg id="zoomIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+          <line x1="11" y1="8" x2="11" y2="14" /><line x1="8" y1="11" x2="14" y2="11" />
+        </svg>
+        <span id="zoomPillText">Zoom</span>
+      </button>
+
+      <!-- Floating Bottom Overlay: Active Individual Products + Fine Tuning -->
+      <div id="activeOverlay" class="stage-bottom-hud hidden">
+        <div class="active-chips-row">
+          <div id="activeLayersList" class="active-chips-scroll"></div>
+          <button id="clearAllBtn" class="clear-pill hidden" title="Clear all">Clear</button>
+        </div>
+
+        <div id="layerControls" class="floating-tuner hidden">
+          <div class="tuner-slider-row">
+            <span id="intensityLabel" class="tuner-label">Intensity</span>
+            <input type="range" id="intensitySlider" min="10" max="100" value="65" />
+            <span id="intensityValue" class="tuner-val">65%</span>
+          </div>
+
+          <div id="eyelinerStyleRow" class="tuner-pills hidden">
+            <button class="mini-pill" data-liner-style="classic">Classic</button>
+            <button class="mini-pill active" data-liner-style="wing">Wing</button>
+            <button class="mini-pill" data-liner-style="cat">Cat Eye</button>
+          </div>
+
+          <div id="kajalStyleRow" class="tuner-pills hidden">
+            <button class="mini-pill active" data-kajal-style="waterline">Waterline</button>
+            <button class="mini-pill" data-kajal-style="smoked">Smoked</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM / RIGHT: Sleek Product & Swatch Tray -->
+    <aside class="studio-tray">
+      <div class="tray-grabber" aria-hidden="true"></div>
+
+      <!-- Row 1: Categories + Search Toggle -->
+      <div class="tray-cat-bar">
+        <div id="categoryTabs" class="cat-scroll"></div>
+        <button id="toggleSearchBtn" class="search-icon-btn" aria-label="Search catalog" title="Search products">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Collapsible Search & Brand Filter Bar -->
+      <div id="searchDrawer" class="search-drawer hidden">
+        <input type="search" id="catalogSearch" placeholder="Search SUGAR product or shade..." />
+        <select id="brandFilter" aria-label="Brand line">
+          <option value="all">All</option>
+          <option value="SUGAR Cosmetics">SUGAR</option>
+          <option value="SUGAR POP">POP</option>
+        </select>
+        <label class="stock-pill">
+          <input type="checkbox" id="inStockOnly" />
+          <span>In stock</span>
+        </label>
+      </div>
+
+      <!-- Row 2: Horizontal Individual Product Picker -->
+      <div id="productStrip" class="product-strip"></div>
+
+      <!-- Row 3: Selected Product Details + Large Tactile Swatches -->
+      <div id="swatchPanel" class="swatch-panel">
+        <div class="swatch-header">
+          <div class="swatch-title-wrap">
+            <h2 id="selectedProductTitle" class="selected-product-title">Select a product</h2>
+            <span id="selectedProductMeta" class="selected-product-meta"></span>
+          </div>
+          <a id="selectedProductBuy" class="shop-pill hidden" href="#" target="_blank" rel="noopener">Shop ↗</a>
+        </div>
+
+        <div id="swatchRail" class="swatch-rail"></div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- Skin Profile Detail Popover -->
+  <div id="skinSheet" class="sheet-backdrop hidden">
+    <div class="sheet-card">
+      <div class="sheet-header">
+        <strong>Your True-Light Skin Profile</strong>
+        <button id="closeSkinSheetBtn" class="icon-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="skin-modal-hero">
+        <div id="modalSkinOrb" class="modal-skin-orb"></div>
+        <div>
+          <div id="modalDepth" class="modal-skin-depth">Medium Beige</div>
+          <div id="modalUndertone" class="modal-skin-ut">Warm Golden Undertone</div>
+        </div>
+      </div>
+      <div class="sheet-diagnostics">
+        <div class="diag-row"><span>Sampled Tone Hex</span><strong id="modalHex">#C9956B</strong></div>
+        <div class="diag-row"><span>Dermatology ITA°</span><strong id="modalIta">14.2°</strong></div>
+        <div class="diag-row"><span>Light Measured</span><strong id="modalLight">5400K Neutral White</strong></div>
+      </div>
+      <p class="modal-tip">
+        Pinch or double-tap your face to inspect texture and shades up close. Tap any category below to try individual SUGAR products ranked for your skin tone.
+      </p>
+    </div>
+  </div>
+
+  <!-- Minimalist Scan Loader -->
+  <div id="scanLoader" class="loader-overlay hidden">
+    <div class="loader-card">
+      <div class="loader-ring"></div>
+      <p id="loaderText">Scanning skin tone...</p>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
